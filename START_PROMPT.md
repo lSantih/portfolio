@@ -1,0 +1,15 @@
+Continue the existing portfolio implementation. Do not restart or redesign it.
+
+Read HANDOFF.md, DECISIONS.md and PROGRESS.md, then inspect lib/site.ts, app/page.tsx, the existing theme and references/03-automations.jpg. The attached screenshot is the approved visual direction, not a ceiling on quality.
+
+This session is exclusively about the missing automation showcase. The owner will replace the fictional website projects with real examples later; do not spend effort completing Saldo, Norte, Órbita or the project dialog. Preserve the existing gallery and city engine.
+
+Build and mount a premium cinematic automation gallery immediately after Projects, with id="automatizaciones". Use the six existing cases in lib/site.ts: customer inquiries and sales, appointments, invoice data extraction, ticket triage, orders and inventory, and AI-assisted content. Each is an illustrative solution, not a completed client engagement.
+
+Create equal large-format presentations with one active case at a time, concise Argentine Spanish copy, manual arrows/dots and touch/keyboard navigation, no automatic slide changes, and natural vertical scrolling. Each case should tell a recognizable before-to-after story through distinct, genuinely spatial objects and meaningful automatic motion. Think premium product visualization: convincing materials, lighting, geometry, depth and choreography. A phone organizing messages, a calendar resolving appointments, documents becoming structured records, tickets sorting by priority, synchronized orders and stock, and ideas assembling into a draft are possible metaphors, not mandated designs. Exercise your own creative and technical judgment.
+
+Avoid technical dashboards, generic repeated modules, input-heavy demos, playback/debug controls, excessive glow and invented business outcomes. Play the selected scene automatically, reach a readable final state, and avoid abrupt or distracting loops. Provide reduced-motion and WebGL fallbacks, pause offscreen rendering and protect the recently improved city performance. A shared lazy-mounted canvas with independently swappable scenes is one possible solution; choose the approach that best balances quality and performance. Existing Three.js/R3F/Drei dependencies are available.
+
+Work incrementally: first save and mount a functioning gallery shell and the first polished case; then add and register each subsequent scene individually. Prioritize fully working scenes over six unfinished ones. Make future real cases easy to add. Save consequential decisions to DECISIONS.md immediately, and update PROGRESS.md after each small working batch, before starting the next. Assume interruption is possible at any moment. Think deeply where it adds value; avoid redundant broad planning. Do not reduce graphical quality just to save tokens.
+
+Do not implement ITBA assembly, finish fictional projects, optimize the hero or rewrite commercial sections during this pass. Verify actual rendered scenes, gallery interaction, mobile, reduced motion and build/type checks where tools permit. Record actual results and limitations. Deliver saved working files, not a proposal.
