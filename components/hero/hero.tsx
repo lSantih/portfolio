@@ -11,35 +11,34 @@ export function Hero() {
     >
       <div className="hero-copy container-x relative z-10 py-12 sm:py-16 lg:pointer-events-none lg:py-16">
         <div className="hero-content flex flex-col items-start gap-6 lg:pointer-events-auto">
-          <p className="eyebrow rise flex items-center gap-2.5">
-            <span aria-hidden="true" className="size-1.5 rounded-full bg-cool" />
-            Portfolio personal
-          </p>
-          <h1
-            id="hero-title"
-            className="hero-title display rise [animation-delay:90ms]"
-          >
-            <span className="lit lit-in">Diseño webs y<br />automatizaciones<br />con IA.</span>
+          <h1 id="hero-title" className="hero-title display rise">
+            <span className="lit lit-in">
+              Webs y<br />automatizaciones<br />con IA que convierten.
+            </span>
           </h1>
-          <p className="rise max-w-md text-base sm:text-lg leading-relaxed text-muted-foreground text-pretty [animation-delay:180ms]">
-            Experiencias digitales modernas, construidas con enfoque en diseño, ingeniería y resultados.
+          <p className="rise max-w-md text-base leading-relaxed text-muted-foreground text-pretty [animation-delay:90ms] sm:text-lg">
+            Diseño con criterio, ingeniería sólida y sistemas pensados para captar clientes y ahorrarte tiempo.
           </p>
-          <div className="rise flex flex-wrap items-center gap-3 pt-2 [animation-delay:270ms]">
-            <a
-              href="#proyectos"
-              className="inline-flex h-12 items-center gap-3 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-85"
-            >
-              Ver proyectos
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </a>
+          <div className="rise flex flex-wrap items-center gap-3 pt-2 [animation-delay:180ms]">
             <a
               href="#contacto"
-              className="inline-flex h-12 items-center rounded-lg border border-foreground/20 px-5 text-sm font-medium transition-colors hover:border-foreground/50"
+              className="group/cta inline-flex h-12 items-center gap-2.5 rounded-lg bg-primary px-5 text-sm font-semibold tracking-[-0.01em] text-primary-foreground shadow-[0_1px_2px_rgb(0_0_0/0.25)] transition-all duration-200 hover:bg-primary/90 active:scale-[0.99]"
             >
-              Hablemos
+              Iniciar proyecto
+              <ArrowRight
+                className="size-4 transition-transform duration-200 group-hover/cta:translate-x-0.5"
+                strokeWidth={2.25}
+                aria-hidden="true"
+              />
+            </a>
+            <a
+              href="#proyectos"
+              className="inline-flex h-12 items-center rounded-lg border border-foreground/20 px-5 text-sm font-medium text-foreground transition-colors hover:border-foreground/50 hover:bg-foreground/[0.03]"
+            >
+              Ver proyectos
             </a>
           </div>
-          <p className="rise flex items-center gap-2 pt-3 text-sm text-muted-foreground [animation-delay:360ms]">
+          <p className="rise flex items-center gap-2 pt-3 text-sm text-muted-foreground [animation-delay:260ms]">
             <MapPin className="size-3.5" aria-hidden="true" />
             Buenos Aires, Argentina
           </p>

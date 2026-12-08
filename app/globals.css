@@ -106,6 +106,26 @@
   * {
     @apply border-border outline-ring/50;
   }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    }
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.15);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.28);
+  }
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 5rem;
@@ -122,6 +142,14 @@
     outline: 2px solid var(--ring);
     outline-offset: 3px;
     border-radius: 4px;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -924,4 +952,47 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .about-metric-value { transform: none; opacity: 1; }
+}
+
+/* Contact: subtle warm highlight when arriving with a preselected plan from Pricing. */
+@keyframes contact-select-pulse {
+  0% {
+    opacity: 1;
+    border-color: rgb(240 181 111 / 0.8);
+    box-shadow:
+      0 0 0 3px rgb(240 181 111 / 0.16),
+      0 0 30px -6px rgb(240 181 111 / 0.28);
+  }
+  100% {
+    opacity: 0;
+    border-color: rgb(240 181 111 / 0);
+    box-shadow:
+      0 0 0 0 rgb(240 181 111 / 0),
+      0 0 0 0 rgb(240 181 111 / 0);
+  }
+}
+
+@keyframes contact-card-arrival {
+  0% {
+    opacity: 1;
+    border-color: rgb(240 181 111 / 0.52);
+    box-shadow:
+      0 0 48px -10px rgb(240 181 111 / 0.24),
+      inset 0 1px 0 rgb(240 181 111 / 0.25);
+  }
+  100% {
+    opacity: 0;
+    border-color: rgb(240 181 111 / 0);
+    box-shadow:
+      0 0 0 0 rgb(240 181 111 / 0),
+      inset 0 1px 0 rgb(240 181 111 / 0);
+  }
+}
+
+.contact-select-flash {
+  animation: contact-select-pulse 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.contact-card-flash {
+  animation: contact-card-arrival 2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }

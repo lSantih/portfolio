@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CITY, CITY_LABELS, type LabelDir } from '@/lib/city'
+import { CITY } from '@/lib/city'
 import { cn } from '@/lib/utils'
 import type { CityEngine, StageLayout } from './city-engine'
 
@@ -10,6 +10,8 @@ const FOCUS = {
   wide: { u0: 0.085, u1: 0.93 },
   compact: { u0: 0.15, u1: 0.87 },
 }
+
+const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 
 function computeLayout(w: number, h: number): StageLayout {
   const compact = w < 640
@@ -25,24 +27,6 @@ function computeLayout(w: number, h: number): StageLayout {
   }
 }
 
-const stem: Record<LabelDir, string> = {
-  up: 'bottom-0 left-0 h-(--len) w-px -translate-x-1/2 bg-linear-to-t from-cool/80 to-foreground/25',
-  right: 'left-0 top-0 h-px w-(--len) -translate-y-1/2 bg-linear-to-r from-cool/80 to-foreground/25',
-  left: 'right-0 top-0 h-px w-(--len) -translate-y-1/2 bg-linear-to-l from-cool/80 to-foreground/25',
-}
-
-const card: Record<LabelDir, string> = {
-  up: 'bottom-(--len) -left-6',
-  right: 'left-(--len) top-0 -translate-y-1/2',
-  left: 'right-(--len) top-0 -translate-y-1/2',
-}
-
-const compactCard: Record<LabelDir, string> = {
-  up: 'bottom-(--len) left-0 -translate-x-1/2',
-  right: 'left-(--len) top-0 -translate-y-1/2',
-  left: 'right-(--len) top-0 -translate-y-1/2',
-}
-
 export function CityStage({ className }: { className?: string }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -50,9 +34,6 @@ export function CityStage({ className }: { className?: string }) {
   const fadeLeft = useRef<HTMLDivElement>(null)
   const fadeTop = useRef<HTMLDivElement>(null)
   const fadeBottom = useRef<HTMLDivElement>(null)
-  const labelRefs = useRef<(HTMLAnchorElement | null)[]>([])
-  const labelPositions = useRef<{ x: number; y: number }[]>([])
-  const [compact, setCompact] = useState(false)
   const [placed, setPlaced] = useState(false)
   const [live, setLive] = useState(false)
 
@@ -61,29 +42,13 @@ export function CityStage({ className }: { className?: string }) {
     const canvas = canvasRef.current
     if (!stage || !canvas) return
 
+    const heroSection = stage.closest('section') ?? stage
+
     let cancelled = false
     let engine: CityEngine | null = null
     let layout = computeLayout(stage.clientWidth, stage.clientHeight)
     let visible = true
     let contextLost = false
-
-    const placeLabels = (points: { x: number; y: number }[]) => {
-      points.forEach((p, i) => {
-        const el = labelRefs.current[i]
-        const previous = labelPositions.current[i]
-        if (previous && Math.abs(previous.x - p.x) < 0.3 && Math.abs(previous.y - p.y) < 0.3) return
-        labelPositions.current[i] = { x: p.x, y: p.y }
-        if (el) el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`
-      })
-    }
-
-    const placeFlat = () =>
-      placeLabels(
-        CITY_LABELS.map((label) => ({
-          x: layout.left + label.anchor[0] * layout.scale,
-          y: layout.top + label.anchor[1] * layout.scale,
-        })),
-      )
 
     const apply = () => {
       if (!stage.clientWidth || !stage.clientHeight) return
@@ -118,32 +83,38 @@ export function CityStage({ className }: { className?: string }) {
         fadeBottom.current.style.background = `linear-gradient(to bottom, transparent, var(--background) ${reach}px)`
       }
 
-      setCompact(layout.compact)
       setPlaced(true)
       if (engine && !contextLost) engine.resize(layout)
-      else placeFlat()
     }
 
-    const observer = new ResizeObserver(apply)
-    observer.observe(stage)
+    const resizeObserver = new ResizeObserver(apply)
+    resizeObserver.observe(stage)
     apply()
 
-    const syncRunning = () => engine?.setRunning(visible && !document.hidden && !contextLost)
+    const syncRunning = () => {
+      const shouldRun = visible && !document.hidden && !contextLost
+      engine?.setRunning(shouldRun)
+    }
 
+    // Pause the WebGL loop completely once the Hero leaves the viewport so GPU budget
+    // is free for the Automations and ITBA 3D stages lower on the page.
     const io = new IntersectionObserver(
       ([entry]) => {
         visible = entry.isIntersecting
+        if (!visible) engine?.setPointer(0, 0, 0.5, 0.5, false)
         syncRunning()
       },
-      { threshold: 0.05 },
+      { threshold: 0.01 },
     )
-    io.observe(stage)
+    io.observe(heroSection)
+
     document.addEventListener('visibilitychange', syncRunning)
-    const onContextLost = () => {
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault()
       contextLost = true
       syncRunning()
       setLive(false)
-      placeFlat()
     }
     // Three restores its resources on context restore. Defer resize until its
     // listener has finished; until then the original artwork stays visible.
@@ -159,27 +130,38 @@ export function CityStage({ className }: { className?: string }) {
     canvas.addEventListener('webglcontextlost', onContextLost)
     canvas.addEventListener('webglcontextrestored', onContextRestored)
 
-    const onPointer = (event: PointerEvent) => {
-      if (!engine || event.pointerType === 'touch') return
-      const rect = stage.getBoundingClientRect()
-      const x = event.clientX - rect.left
-      const y = event.clientY - rect.top
-      engine.setPointer(
-        (event.clientX / window.innerWidth) * 2 - 1,
-        1 - (event.clientY / window.innerHeight) * 2,
-        (x - layout.left) / (layout.scale * CITY.w),
-        (y - layout.top) / (layout.scale * CITY.h),
-        x >= 0 && y >= 0 && x <= rect.width && y <= rect.height,
-      )
+    // Scoped to the Hero section so pointer events incur zero work elsewhere on the page.
+    const onPointerMove = (event: PointerEvent) => {
+      if (!engine || !visible || event.pointerType === 'touch') return
+      const heroRect = heroSection.getBoundingClientRect()
+      const stageRect = stage.getBoundingClientRect()
+      if (heroRect.width <= 0 || heroRect.height <= 0) return
+
+      const nx = clamp(((event.clientX - heroRect.left) / heroRect.width) * 2 - 1, -1, 1)
+      const ny = clamp(1 - ((event.clientY - heroRect.top) / heroRect.height) * 2, -1, 1)
+
+      const sx = event.clientX - stageRect.left
+      const sy = event.clientY - stageRect.top
+      const u = clamp((sx - layout.left) / Math.max(1, layout.scale * CITY.w), 0, 1)
+      const v = clamp((sy - layout.top) / Math.max(1, layout.scale * CITY.h), 0, 1)
+
+      engine.setPointer(nx, ny, u, v, true)
     }
-    window.addEventListener('pointermove', onPointer, { passive: true })
+
+    const resetPointer = () => {
+      engine?.setPointer(0, 0, 0.5, 0.5, false)
+    }
+
+    heroSection.addEventListener('pointermove', onPointerMove, { passive: true })
+    heroSection.addEventListener('pointerleave', resetPointer, { passive: true })
+    window.addEventListener('blur', resetPointer)
 
     // Reduced motion keeps the static render; so does any WebGL failure.
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const background =
         getComputedStyle(document.documentElement).getPropertyValue('--background').trim() || '#0a0b0d'
       import('./city-engine')
-        .then(({ createCityEngine }) => createCityEngine(canvas, background, placeLabels, () => cancelled))
+        .then(({ createCityEngine }) => createCityEngine(canvas, background, undefined, () => cancelled))
         .then((created) => {
           if (!created) return
           if (cancelled) {
@@ -196,12 +178,14 @@ export function CityStage({ className }: { className?: string }) {
 
     return () => {
       cancelled = true
-      observer.disconnect()
+      resizeObserver.disconnect()
       io.disconnect()
       document.removeEventListener('visibilitychange', syncRunning)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
-      window.removeEventListener('pointermove', onPointer)
+      heroSection.removeEventListener('pointermove', onPointerMove)
+      heroSection.removeEventListener('pointerleave', resetPointer)
+      window.removeEventListener('blur', resetPointer)
       engine?.dispose()
       engine = null
     }
@@ -227,54 +211,13 @@ export function CityStage({ className }: { className?: string }) {
         ref={canvasRef}
         aria-hidden="true"
         className={cn(
-          'absolute inset-0 size-full transition-opacity duration-1000',
+          'absolute inset-0 size-full transition-opacity duration-700',
           live ? 'opacity-100' : 'opacity-0',
         )}
       />
       <div ref={fadeLeft} aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0" />
       <div ref={fadeTop} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" />
       <div ref={fadeBottom} aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0" />
-
-      {placed &&
-        CITY_LABELS.map((label, i) => {
-          const dir = compact ? label.compactDir : label.dir
-          return (
-            <a
-              key={label.id}
-              ref={(el) => {
-                labelRefs.current[i] = el
-                const point = labelPositions.current[i]
-                if (el && point) el.style.transform = `translate3d(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px, 0)`
-              }}
-              href={label.href}
-              className="group label-in absolute left-0 top-0 z-10 block size-0 outline-none"
-              style={
-                {
-                  '--len': `${compact ? 16 : label.len}px`,
-                  animationDelay: `${700 + i * 140}ms`,
-                } as React.CSSProperties
-              }
-            >
-              <span
-                aria-hidden="true"
-                className="absolute -left-[3px] -top-[3px] size-1.5 rounded-full bg-cool shadow-[0_0_12px_3px_rgb(207_224_255/0.55)]"
-              />
-              <span aria-hidden="true" className={cn('absolute', stem[dir])} />
-              <span
-                className={cn(
-                  'absolute flex flex-col whitespace-nowrap rounded-xl border border-foreground/15 bg-background/95 shadow-[0_12px_32px_-12px_rgb(0_0_0/0.9)] transition-colors duration-300 group-hover:border-foreground/45 group-focus-visible:border-cool',
-                  compact ? 'px-2.5 py-1.5' : 'gap-1 px-4 py-3',
-                  compact ? compactCard[dir] : card[dir],
-                )}
-              >
-                <span className={cn('eyebrow text-[0.625rem]', compact && 'sr-only')}>{label.caption}</span>
-                <span className={cn('font-medium text-foreground', compact ? 'text-[0.6875rem]' : 'text-sm')}>
-                  {compact ? label.short : label.title}
-                </span>
-              </span>
-            </a>
-          )
-        })}
     </div>
   )
 }

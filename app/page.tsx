@@ -2,6 +2,7 @@ import { About } from '@/components/about/about'
 import { Automations } from '@/components/automations/automations'
 import { Contact } from '@/components/contact'
 import { Faq } from '@/components/faq'
+import { FloatingWhatsapp } from '@/components/floating-whatsapp'
 import { Hero } from '@/components/hero/hero'
 import { ScrollMotion } from '@/components/motion/scroll-motion'
 import { Pricing } from '@/components/pricing'
@@ -31,6 +32,7 @@ export default function Page() {
         <Contact />
       </main>
       <SiteFooter />
+      <FloatingWhatsapp />
       <ScrollMotion />
     </>
   )

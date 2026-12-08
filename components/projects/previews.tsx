@@ -1,26 +1,41 @@
 import { memo, type ComponentType } from 'react'
 import type { Project } from '@/lib/site'
 import { FormaConcept } from './concepts/forma'
+import { NorteConcept } from './concepts/norte'
+import { OrbitaConcept } from './concepts/orbita'
+import { SaldoConcept } from './concepts/saldo'
 
 export type ConceptProps = {
   /** Renders the content below the fold (expanded view). */
   expanded?: boolean
   /** Runs ambient motion; off for cards that are not in front. */
   live?: boolean
+  /** Picks `mobileImage` when rendering a screenshot-backed project inside a phone frame. */
+  viewport?: 'desktop' | 'mobile'
 }
 
 /** Coded previews by project id. Projects without one fall back to their screenshot. */
 const coded: Record<string, ComponentType<ConceptProps>> = {
   forma: FormaConcept,
+  saldo: SaldoConcept,
+  norte: NorteConcept,
+  orbita: OrbitaConcept,
 }
 
-function ScreenshotPreview({ project }: { project: Project }) {
+function ScreenshotPreview({
+  project,
+  viewport = 'desktop',
+}: {
+  project: Project
+  viewport?: 'desktop' | 'mobile'
+}) {
+  const src = viewport === 'mobile' ? (project.mobileImage ?? project.image) : project.image
   return (
     <div className="concept-canvas font-sans">
       <div className="concept-fold">
-        {project.image ? (
+        {src ? (
           <img
-            src={project.image}
+            src={src}
             alt=""
             draggable={false}
             decoding="async"
@@ -46,5 +61,9 @@ export const ProjectPreview = memo(function ProjectPreview({
   ...props
 }: { project: Project } & ConceptProps) {
   const Coded = coded[project.id]
-  return <div aria-hidden="true">{Coded ? <Coded {...props} /> : <ScreenshotPreview project={project} />}</div>
+  return (
+    <div aria-hidden="true">
+      {Coded ? <Coded {...props} /> : <ScreenshotPreview project={project} viewport={props.viewport} />}
+    </div>
+  )
 })

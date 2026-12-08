@@ -23,7 +23,7 @@ export type StageLayout = {
 export type CityEngine = {
   resize: (layout: StageLayout) => void
   setRunning: (running: boolean) => void
-  /** nx/ny in -1..1 across the viewport; u/v in image space for the soft light. */
+  /** nx/ny in -1..1 across the hero; u/v in image space for the soft light. */
   setPointer: (nx: number, ny: number, u: number, v: number, inside: boolean) => void
   dispose: () => void
 }
@@ -32,6 +32,9 @@ const GRID_X = 200
 const GRID_Y = 112
 const DEPTH_W = 688
 const DEPTH_H = 384
+
+/** Duration (seconds) of the opening camera settle from a wider angle into rest. */
+const INTRO_DURATION = 1.4
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n))
 
@@ -54,7 +57,7 @@ function morph(src: Float32Array, w: number, h: number, r: number, mode: 'max' |
       let acc = 0
       for (let k = -r; k <= r; k++) {
         const value = tmp[Math.min(h - 1, Math.max(0, y + k)) * w + x]
-        acc = mode === 'max' ? Math.max(acc, value) : acc + value
+        acc = mode === 'max' ? acc : acc + value
       }
       out[y * w + x] = mode === 'max' ? acc : acc / span
     }
@@ -186,10 +189,13 @@ function groundNormal(sample: DepthSampler) {
 const VERTEX = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vPos;
+  varying float vViewDepth;
   void main() {
     vUv = uv;
     vPos = position;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    vViewDepth = -mvPosition.z;
+    gl_Position = projectionMatrix * mvPosition;
   }
 `
 
@@ -201,32 +207,67 @@ const FRAGMENT = /* glsl */ `
   uniform vec3 uHub;
   uniform vec2 uPointer;
   uniform float uPointerAmt;
+  uniform vec3 uFogColor;
+  uniform float uFogDensity;
   varying vec2 vUv;
   varying vec3 vPos;
+  varying float vViewDepth;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
   void main() {
     vec3 c = texture2D(uMap, vUv).rgb;
-    // RGB channels contain the street mask, soft halo and warm-window mask.
-    // Precomputed once from the source image; two texture reads per fragment.
+    // RGB channels: R = crisp street/avenue lines, G = soft street halo, B = warm windows.
     vec3 lightMask = texture2D(uLightMask, vUv).rgb;
 
-    // Pulses leave the server tower and are only visible where they cross a
-    // lit line, so they read as light travelling along the streets.
-    float dist = length(vPos - uHub);
-    float phase = fract(uTime * 0.105 - dist * 0.15);
-    float pulse = exp(-phase * 7.5) * smoothstep(0.0, 0.035, phase);
-    float reach = 1.0 - smoothstep(1.0, 12.0, dist);
-    c += vec3(0.7, 0.83, 1.0) * (lightMask.r * 0.85 + lightMask.g * 0.9) * pulse * reach;
+    // 1. Minimalist warm-amber & soft-white light traces flowing along the existing avenues.
+    vec3 rel = vPos - uHub;
+    float dist = length(rel);
+    float ang = atan(rel.y, rel.x);
+    // Smooth directional phase offset so different avenues carry independent light packets
+    // without hard angular seams.
+    float lanePhase = sin(ang * 3.0) * 0.36 + cos(ang * 5.0 + 1.4) * 0.24;
 
-    // Lit windows breathe independently, a few at a time.
+    float pAmber = fract(uTime * 0.135 - dist * 0.22 + lanePhase);
+    float traceAmber = exp(-pAmber * 8.5) * smoothstep(0.0, 0.04, pAmber);
+
+    // Finer micro-traces gliding slightly faster along the core street lines.
+    float pMicro = fract(uTime * 0.21 - dist * 0.34 - lanePhase * 1.25 + 0.37);
+    float traceMicro = exp(-pMicro * 12.0) * smoothstep(0.0, 0.03, pMicro);
+
+    // Counter-flowing soft ivory traces across intersecting avenues.
+    float crossAxis = dot(vPos.xy, vec2(0.76, 0.65)) * 0.25 + sin(dot(vPos.xy, vec2(-0.65, 0.76)) * 1.3) * 0.3;
+    float pWhite = fract(uTime * 0.105 + crossAxis);
+    float traceWhite = exp(-pWhite * 9.5) * smoothstep(0.0, 0.035, pWhite);
+
+    float reach = 1.0 - smoothstep(1.5, 14.5, dist);
+    float streetCore = lightMask.r * 1.1 + lightMask.g * 0.45;
+
+    // Linear-sRGB equivalents of warm amber (#f0b56f) and soft off-white (#eeede9).
+    vec3 warmLight = vec3(0.87, 0.47, 0.16);
+    vec3 softWhite = vec3(0.86, 0.85, 0.81);
+
+    c += warmLight * streetCore * (traceAmber * 0.95 + traceMicro * 0.55) * reach;
+    c += softWhite * (lightMask.r * 0.85 + lightMask.g * 0.35) * (traceWhite * 0.52) * reach;
+
+    // 2. Lit windows breathe independently, a few at a time, with a subtle warm tint.
     float warm = lightMask.b;
     float seed = hash(floor(vUv * vec2(118.0, 66.0)));
-    c *= mix(1.0, 1.0 + 0.17 * sin(uTime * (0.35 + seed * 0.8) + seed * 47.0), warm);
+    float breathe = sin(uTime * (0.38 + seed * 0.85) + seed * 47.0);
+    c *= mix(1.0, 1.0 + 0.2 * breathe, warm);
 
+    // 3. Soft architectural spotlight following the cursor over the city.
     vec2 d = (vUv - uPointer) * vec2(${CITY_ASPECT.toFixed(4)}, 1.0);
-    c *= 1.0 + 0.3 * uPointerAmt * exp(-dot(d, d) * 16.0);
+    c *= 1.0 + 0.28 * uPointerAmt * exp(-dot(d, d) * 15.0);
+
+    // 4. Horizon FogExp2 + peripheral edge dissolve into the site's dark background.
+    // Anchored past the foreground/midground focal buildings so main architecture stays crisp.
+    float fogDist = max(0.0, vViewDepth - 10.8);
+    float expFog = 1.0 - exp(-(uFogDensity * fogDist) * (uFogDensity * fogDist));
+    vec2 edgeDist = min(vUv, 1.0 - vUv);
+    float edgeFog = 1.0 - smoothstep(0.008, 0.075, min(edgeDist.x, edgeDist.y * 0.85));
+    float fogFactor = clamp(max(expFog, edgeFog * 0.88), 0.0, 1.0);
+    c = mix(c, uFogColor, fogFactor);
 
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
@@ -245,8 +286,8 @@ function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2
 }
 
 const CAR = { width: 0.2, height: 0.19, length: 0.84, gap: 0.05, count: 4 }
-const TRAIN_CYCLE = 27
-const TRAIN_RUN = 18
+const TRAIN_CYCLE = 24
+const TRAIN_RUN = 16.5
 
 function buildTrain(sample: DepthSampler, up: THREE.Vector3) {
   const raw = TRAIN_PATH.map(([px, py]) => {
@@ -295,10 +336,12 @@ function buildTrain(sample: DepthSampler, up: THREE.Vector3) {
   const group = new THREE.Group()
   const cars: { mesh: THREE.Mesh; materials: THREE.MeshBasicMaterial[] }[] = []
   for (let i = 0; i < CAR.count; i++) {
-    const side = new THREE.MeshBasicMaterial({ map: sideMap, transparent: true })
-    const top = new THREE.MeshBasicMaterial({ color: '#1d2026', transparent: true })
+    const side = new THREE.MeshBasicMaterial({ map: sideMap, transparent: true, fog: true })
+    const top = new THREE.MeshBasicMaterial({ color: '#1d2026', transparent: true, fog: true })
     const end = new THREE.MeshBasicMaterial(
-      i === 0 ? { map: frontMap, transparent: true } : { color: '#0c0e12', transparent: true },
+      i === 0
+        ? { map: frontMap, transparent: true, fog: true }
+        : { color: '#0c0e12', transparent: true, fog: true },
     )
     const mesh = new THREE.Mesh(geometry, [side, side, top, top, end, end])
     mesh.matrixAutoUpdate = false
@@ -310,6 +353,7 @@ function buildTrain(sample: DepthSampler, up: THREE.Vector3) {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     transparent: true,
+    fog: true,
   })
   const glow = new THREE.Sprite(glowMaterial)
   glow.scale.setScalar(0.5)
@@ -371,16 +415,23 @@ function buildTrain(sample: DepthSampler, up: THREE.Vector3) {
 export async function createCityEngine(
   canvas: HTMLCanvasElement,
   background: string,
-  placeLabels: (points: { x: number; y: number }[]) => void,
+  placeLabels: ((points: { x: number; y: number }[]) => void) | undefined,
   isCancelled: () => boolean,
 ): Promise<CityEngine | null> {
   const [sample, image, lightImage] = await Promise.all([
-    loadDepth(), loadImage(CITY.src), loadImage('/city/city-light-mask.png'),
+    loadDepth(),
+    loadImage(CITY.src),
+    loadImage('/city/city-light-mask.png'),
   ])
   if (isCancelled()) return null
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
-  renderer.setClearColor(new THREE.Color(background), 1)
+  const bgColor = new THREE.Color(background)
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+  })
+  renderer.setClearColor(bgColor, 1)
 
   const map = new THREE.Texture(image)
   map.colorSpace = THREE.SRGBColorSpace
@@ -399,28 +450,54 @@ export async function createCityEngine(
     uHub: { value: hub },
     uPointer: { value: new THREE.Vector2(0.5, 0.5) },
     uPointerAmt: { value: 0 },
+    uFogColor: { value: bgColor.clone() },
+    uFogDensity: { value: 0.072 },
   }
   const geometry = buildCityGeometry(sample)
-  const material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT })
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+  })
+
   const scene = new THREE.Scene()
+  scene.fog = new THREE.FogExp2(bgColor, 0.024)
   scene.add(new THREE.Mesh(geometry, material))
 
   const train = buildTrain(sample, groundNormal(sample))
   scene.add(train.group)
 
   const camera = new THREE.PerspectiveCamera(CITY.fovY, CITY_ASPECT, 0.5, 80)
-  const pivot = new THREE.Vector3(0, 0, -CITY.pivot)
-  const anchors = CITY_LABELS.map((label) => pointAt(sample, label.anchor[0], label.anchor[1]))
+  const basePivot = new THREE.Vector3(0, 0, -CITY.pivot)
+  const lookTarget = basePivot.clone()
+  const anchors = placeLabels
+    ? CITY_LABELS.map((label) => pointAt(sample, label.anchor[0], label.anchor[1]))
+    : []
   const projected = anchors.map(() => ({ x: 0, y: 0 }))
   const scratch = new THREE.Vector3()
+
+  const RAD = Math.PI / 180
 
   let layout: StageLayout | null = null
   let running = false
   let raf = 0
   let last = 0
   let time = 0
-  let yaw = 0
-  let pitch = 0
+  let introElapsed = 0
+
+  // Opening camera posture: starts slightly pulled back and angled, then settles over ~1.4s.
+  const INTRO_YAW = -1.65 * RAD
+  const INTRO_PITCH = 0.95 * RAD
+  const INTRO_RADIUS_OFFSET = 0.58
+  // Subtle settled push-in so orbit + cursor depth shifts always have safe framing headroom.
+  const BASE_RADIUS = CITY.pivot - 0.22
+
+  let yaw = INTRO_YAW
+  let pitch = INTRO_PITCH
+  let radius = BASE_RADIUS + INTRO_RADIUS_OFFSET
+  let focusOffsetX = 0
+  let focusOffsetY = 0
+
   let quality = 1.25
   let frameTotal = 0
   let frameCount = 0
@@ -430,7 +507,15 @@ export async function createCityEngine(
     quality = ratio
     renderer.setPixelRatio(quality)
   }
-  const pointer = { nx: 0, ny: 0, amt: 0, target: 0 }
+
+  const pointer = {
+    targetNx: 0,
+    targetNy: 0,
+    nx: 0,
+    ny: 0,
+    amt: 0,
+    targetAmt: 0,
+  }
 
   const render = () => {
     if (!layout) return
@@ -438,16 +523,25 @@ export async function createCityEngine(
     const sy = Math.sin(yaw)
     const cp = Math.cos(pitch)
     const sp = Math.sin(pitch)
-    camera.position.set(CITY.pivot * sy * cp, CITY.pivot * sp, -CITY.pivot + CITY.pivot * cy * cp)
-    camera.lookAt(pivot)
+
+    lookTarget.set(focusOffsetX, focusOffsetY, -CITY.pivot)
+    camera.position.set(
+      lookTarget.x + radius * sy * cp,
+      lookTarget.y + radius * sp,
+      -CITY.pivot + radius * cy * cp,
+    )
+    camera.lookAt(lookTarget)
     camera.updateMatrixWorld()
     renderer.render(scene, camera)
-    anchors.forEach((anchor, i) => {
-      scratch.copy(anchor).project(camera)
-      projected[i].x = (scratch.x * 0.5 + 0.5) * layout!.w
-      projected[i].y = (-scratch.y * 0.5 + 0.5) * layout!.h
-    })
-    placeLabels(projected)
+
+    if (placeLabels && anchors.length > 0) {
+      anchors.forEach((anchor, i) => {
+        scratch.copy(anchor).project(camera)
+        projected[i].x = (scratch.x * 0.5 + 0.5) * layout!.w
+        projected[i].y = (-scratch.y * 0.5 + 0.5) * layout!.h
+      })
+      placeLabels(projected)
+    }
   }
 
   const frame = (now: number) => {
@@ -456,8 +550,9 @@ export async function createCityEngine(
     const elapsed = last ? (now - last) / 1000 : 0
     last = now
     // Do not run the motion in slow motion when the GPU drops frames.
-    const dt = Math.min(0.25, elapsed)
+    const dt = Math.min(0.1, elapsed)
     time += dt
+
     if (now > warmupUntil && elapsed > 0 && elapsed < 0.5) {
       frameTotal += elapsed
       frameCount++
@@ -471,13 +566,46 @@ export async function createCityEngine(
       }
     }
 
-    const RAD = Math.PI / 180
-    const targetYaw = (pointer.nx * 1.9 + Math.sin(time * 0.21) * 0.34 + Math.sin(time * 0.13 + 1.7) * 0.16) * RAD
-    const targetPitch = (pointer.ny * 1.0 + Math.sin(time * 0.17 + 0.6) * 0.2) * RAD
-    const ease = 1 - Math.exp(-dt * 3)
-    yaw += (targetYaw - yaw) * ease
-    pitch += (targetPitch - pitch) * ease
-    pointer.amt += (pointer.target - pointer.amt) * (1 - Math.exp(-dt * 4))
+    // 1. Opening 1.4s settle transition (cubic ease-out from wider framing into focal rest).
+    introElapsed = Math.min(INTRO_DURATION, introElapsed + dt)
+    const introProgress = introElapsed / INTRO_DURATION
+    const introRemaining = Math.pow(1 - introProgress, 3)
+
+    // 2. Smooth cursor inertia (two-stage exponential damping for fluid cinema-head weight).
+    const pointerEase = 1 - Math.exp(-dt * 4.5)
+    pointer.nx += (pointer.targetNx - pointer.nx) * pointerEase
+    pointer.ny += (pointer.targetNy - pointer.ny) * pointerEase
+    pointer.amt += (pointer.targetAmt - pointer.amt) * (1 - Math.exp(-dt * 3.8))
+
+    // 3. Ultra-slow, non-repeating organic autonomous orbit around the focal point.
+    const orbitYaw =
+      Math.sin(time * 0.24) * 1.35 +
+      Math.sin(time * 0.14 + 1.6) * 0.6
+    const orbitPitch =
+      Math.cos(time * 0.19 + 0.5) * 0.62 +
+      Math.sin(time * 0.11 + 2.2) * 0.28
+    const orbitDepth = Math.sin(time * 0.17 + 0.9) * 0.2
+
+    // Cursor shifts camera angle + subtle radial depth push/pull.
+    const cursorYaw = pointer.nx * 2.35
+    const cursorPitch = pointer.ny * 1.25
+    const cursorDepth = (-pointer.ny * 0.24 - Math.abs(pointer.nx) * 0.16) * pointer.amt
+
+    const targetYaw = (orbitYaw + cursorYaw) * RAD + INTRO_YAW * introRemaining
+    const targetPitch = (orbitPitch + cursorPitch) * RAD + INTRO_PITCH * introRemaining
+    const targetRadius =
+      BASE_RADIUS + orbitDepth + cursorDepth + INTRO_RADIUS_OFFSET * introRemaining
+
+    // Subtle focal-point drift keeps the pan feeling hand-directed rather than locked to a tripod pin.
+    const targetFocusX = Math.sin(time * 0.16 + 0.4) * 0.09 + pointer.nx * 0.12
+    const targetFocusY = Math.cos(time * 0.13 + 1.1) * 0.05 + pointer.ny * 0.07
+
+    const rigEase = 1 - Math.exp(-dt * 2.8)
+    yaw += (targetYaw - yaw) * rigEase
+    pitch += (targetPitch - pitch) * rigEase
+    radius += (targetRadius - radius) * (1 - Math.exp(-dt * 3.2))
+    focusOffsetX += (targetFocusX - focusOffsetX) * rigEase
+    focusOffsetY += (targetFocusY - focusOffsetY) * rigEase
 
     uniforms.uTime.value = time
     uniforms.uPointerAmt.value = pointer.amt
@@ -491,7 +619,14 @@ export async function createCityEngine(
       const cap = Math.min(window.devicePixelRatio || 1, next.compact ? 1 : 1.25)
       applyQuality(Math.min(quality, cap))
       renderer.setSize(next.w, next.h, false)
-      camera.setViewOffset(next.scale * CITY.w, next.scale * CITY.h, -next.left, -next.top, next.w, next.h)
+      camera.setViewOffset(
+        next.scale * CITY.w,
+        next.scale * CITY.h,
+        -next.left,
+        -next.top,
+        next.w,
+        next.h,
+      )
       render()
     },
     setRunning(next) {
@@ -507,10 +642,12 @@ export async function createCityEngine(
       }
     },
     setPointer(nx, ny, u, v, inside) {
-      pointer.nx = nx
-      pointer.ny = ny
-      pointer.target = inside ? 1 : 0
-      uniforms.uPointer.value.set(u, 1 - v)
+      pointer.targetNx = inside ? nx : 0
+      pointer.targetNy = inside ? ny : 0
+      pointer.targetAmt = inside ? 1 : 0
+      if (inside) {
+        uniforms.uPointer.value.set(u, 1 - v)
+      }
     },
     dispose() {
       cancelAnimationFrame(raf)

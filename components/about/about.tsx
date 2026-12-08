@@ -1,16 +1,7 @@
-import type { CSSProperties } from 'react'
+import Image from 'next/image'
 import { SectionRule } from '@/components/motion/section-rule'
 import { SectionHeading } from '@/components/section-heading'
-import { automations } from '@/lib/site'
 import { ItbaStage } from './itba-stage'
-
-// Keep public figures honest. Replace these with verified client/project/year
-// counts when available. Automation examples are demos, not client engagements.
-const metrics = [
-  { value: String(automations.length).padStart(2, '0'), suffix: '', label: 'Demos de automatización' },
-  { value: '02', suffix: '', label: 'Especialidades: web e IA' },
-  { value: '100', suffix: '%', label: 'Enfoque a medida' },
-]
 
 export function About() {
   return (
@@ -29,16 +20,29 @@ export function About() {
             </p>
           </div>
 
-          <dl className="about-metrics" aria-label="Mi trabajo en cifras" data-motion="0@0.99 0@0.56">
-            {metrics.map((metric, i) => (
-              <div className="about-metric" key={metric.label} style={{ '--metric-index': i } as CSSProperties}>
-                <dt className="about-metric-label">{metric.label}</dt>
-                <dd className="about-metric-value">
-                  {metric.value}<span className="about-metric-suffix">{metric.suffix}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
+          {/* Personal signature. Replace public/images/santiago-perfil.jpg to change the photo. */}
+          <figure
+            data-motion="0@0.99 0@0.56"
+            className="head-lead m-0 flex max-w-md items-center gap-4 border-t border-border pt-6"
+          >
+            <div className="size-16 shrink-0 overflow-hidden rounded-2xl border border-warm/25 bg-card sm:size-20">
+              <Image
+                src="/images/santiago-perfil.jpg"
+                alt="Retrato de Santiago Gutiérrez"
+                width={160}
+                height={160}
+                className="h-full w-full scale-[1.18] object-cover object-[50%_20%]"
+              />
+            </div>
+            <figcaption className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-base font-semibold tracking-[-0.01em] text-foreground">
+                Santiago Gutiérrez
+              </span>
+              <span className="text-sm text-muted-foreground">
+                Diseño web, Ingeniería &amp; IA · Buenos Aires
+              </span>
+            </figcaption>
+          </figure>
         </div>
 
         <div className="min-w-0 lg:col-span-7">

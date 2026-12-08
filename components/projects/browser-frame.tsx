@@ -37,8 +37,7 @@ export function BrowserFrame({
       <div
         className={cn(
           '@container relative overflow-hidden rounded-b-lg bg-c-bg',
-          scrollable &&
-            'lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-color:var(--c-muted)_transparent] lg:[scrollbar-width:thin]',
+          scrollable && 'min-h-0 flex-1 overflow-y-auto overscroll-contain scrollbar-none',
         )}
         {...(scrollable
           ? { tabIndex: 0, role: 'group', 'aria-label': `Vista previa de ${project.name}, desplazable` }

@@ -6,6 +6,7 @@ import type { Project } from '@/lib/site'
 import { cn } from '@/lib/utils'
 import { BrowserFrame } from './browser-frame'
 import { ProjectPreview } from './previews'
+import { ProjectCaseModal } from './project-case-modal'
 
 /** Distance between neighbouring cards as a share of card width. Mirrors .gallery-card in globals.css. */
 const CARD_STEP = 0.84
@@ -26,6 +27,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 
 export function ProjectGallery({ projects }: { projects: Project[] }) {
   const [active, setActive] = useState(0)
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef(0)
   const drag = useRef<Drag | null>(null)
@@ -210,7 +212,8 @@ export function ProjectGallery({ projects }: { projects: Project[] }) {
                 <button
                   type="button"
                   tabIndex={isActive ? 0 : -1}
-                  onClick={() => go(index)}
+                  aria-haspopup={isActive ? 'dialog' : undefined}
+                  onClick={() => (isActive ? setExpandedIndex(index) : go(index))}
                   className={cn(
                     'absolute inset-0 rounded-xl focus-visible:outline-none',
                     isActive ? 'cursor-zoom-in' : 'cursor-pointer',
@@ -243,7 +246,9 @@ export function ProjectGallery({ projects }: { projects: Project[] }) {
             <p className="max-w-md text-sm leading-relaxed text-muted-foreground text-pretty">{project.summary}</p>
             <button
               type="button"
-              className="mt-2 inline-flex items-center gap-1 border-b border-foreground/40 pb-0.5 text-sm font-medium transition-colors hover:border-foreground"
+              aria-haspopup="dialog"
+              onClick={() => setExpandedIndex(active)}
+              className="mt-2 inline-flex cursor-pointer items-center gap-1 border-b border-foreground/40 pb-0.5 text-sm font-medium transition-colors hover:border-foreground"
             >
               Ver proyecto
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
@@ -293,6 +298,16 @@ export function ProjectGallery({ projects }: { projects: Project[] }) {
           </div>
         </div>
       </div>
+
+      <ProjectCaseModal
+        projects={projects}
+        openIndex={expandedIndex}
+        onClose={() => setExpandedIndex(null)}
+        onSelectIndex={(next) => {
+          go(next)
+          setExpandedIndex(next)
+        }}
+      />
     </div>
   )
 }

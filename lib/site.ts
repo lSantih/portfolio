@@ -7,12 +7,62 @@ export const nav = [
 ] as const
 
 /**
- * Contact channels are read from the environment so nothing is invented.
- * Leave both empty and the form falls back to copying the message.
+ * Configuración centralizada de contacto.
+ * - `formEndpoint`: URL para envío directo (ej. Formspree "https://formspree.io/f/tu_id",
+ *   Web3Forms "https://api.web3forms.com/submit?access_key=tu_key" o endpoint propio).
+ *   Si se deja vacío (""), el formulario abre WhatsApp automáticamente con la consulta armada.
+ * - `whatsappNumber`: Número en formato internacional (ej. "5491123456789").
+ * - `email`: Correo para consultas directas.
+ * - `linkedinUrl`: Perfil profesional de LinkedIn.
  */
 export const contact = {
-  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? '',
-  whatsapp: (process.env.NEXT_PUBLIC_CONTACT_WHATSAPP ?? '').replace(/[^\d]/g, ''),
+  formEndpoint: process.env.NEXT_PUBLIC_CONTACT_FORM_ENDPOINT ?? '',
+  whatsappNumber: process.env.NEXT_PUBLIC_CONTACT_WHATSAPP ?? '5491100000000',
+  email: process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? 'hola@santiagotomas.com',
+  linkedinUrl: process.env.NEXT_PUBLIC_CONTACT_LINKEDIN ?? 'https://www.linkedin.com',
+}
+
+/** Builds a clean `wa.me` deep link using the centralized `contact.whatsappNumber`. */
+export function buildWhatsappUrl(message: string) {
+  const cleanPhone = contact.whatsappNumber.replace(/[^\d]/g, '')
+  if (!cleanPhone) return ''
+  return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+}
+
+export type ProjectDecision = {
+  title: string
+  description: string
+}
+
+export type ProjectTypography = {
+  name: string
+  role: string
+  family: 'serif' | 'sans' | 'mono'
+}
+
+export type ProjectSwatch = {
+  name: string
+  hex: string
+}
+
+export type ProjectCaseStudy = {
+  /** One-line commercial value headline inside the expanded case study. */
+  headline: string
+  /** Client industry or vertical. */
+  sector: string
+  /** Concrete commercial / UX bottleneck before the redesign or build. */
+  challenge: string
+  /** How the web solution resolves that bottleneck and drives business value. */
+  solution: string
+  /** Three strategic product & conversion decisions. */
+  decisions: ProjectDecision[]
+  /** Contained visual identity summary (typography + color tokens). */
+  visualSystem: {
+    typography: ProjectTypography[]
+    palette: ProjectSwatch[]
+  }
+  /** Concrete deliverables included when a client requests a similar build. */
+  deliverables: string[]
 }
 
 export type Project = {
@@ -33,14 +83,18 @@ export type Project = {
   interest: string
   /** Published projects only: the public address, linked from the expanded view. */
   href?: string
-  /** Screenshot under /public, used when the project has no coded preview. */
+  /** Desktop screenshot under /public, used when the project has no coded preview. */
   image?: string
+  /** Optional mobile screenshot under /public for the mobile device frame. */
+  mobileImage?: string
+  /** Structured agency-style case study for the expanded modal. */
+  caseStudy?: ProjectCaseStudy
 }
 
 /**
- * To add a real project, append an entry with status 'publicado', its `href` and an
- * `image` screenshot. A coded preview is optional: register one under the same id in
- * components/projects/previews.tsx.
+ * To add a real project, append an entry with status 'publicado', its `href`, `image`
+ * (and optional `mobileImage`) plus `caseStudy`. A coded preview is optional: register
+ * one under the same id in components/projects/previews.tsx.
  */
 export const projects: Project[] = [
   {
@@ -58,7 +112,51 @@ export const projects: Project[] = [
       'Fotografía a sangre con epígrafes discretos',
       'Índice de obra pensado para crecer',
     ],
-    interest: 'Web profesional',
+    interest: 'Sitio Web de Marca',
+    caseStudy: {
+      sector: 'Arquitectura & Interiorismo',
+      headline: 'Transmitir autoridad de estudio y convertir visitas en consultas de proyectos de alto ticket.',
+      challenge:
+        'Muchos estudios profesionales pierden impacto en webs sobrecargadas o en redes sociales donde todas las obras parecen iguales: el cliente potencial no percibe la categoría del estudio ni encuentra un camino claro para iniciar una reunión.',
+      solution:
+        'Una presencia institucional con ritmo editorial que pone la fotografía arquitectónica en primer plano, ordena el catálogo de obras por tipología y guía al visitante hacia un contacto directo y calificado.',
+      decisions: [
+        {
+          title: 'Autoridad desde el primer segundo',
+          description:
+            'Apertura limpia con propuesta de valor breve y obra destacada a gran escala para posicionar al estudio sin distracciones.',
+        },
+        {
+          title: 'Índice de obras escalable',
+          description:
+            'Listado editorial numerado que permite sumar nuevos proyectos sin romper la grilla ni exigir rediseños futuros.',
+        },
+        {
+          title: 'Cierre orientado a reunión',
+          description:
+            'Llamado a la acción sobrio al final del recorrido, justo cuando el visitante ya validó la calidad del trabajo.',
+        },
+      ],
+      visualSystem: {
+        typography: [
+          { name: 'Instrument Serif', role: 'Titulares editoriales y nombres de obra', family: 'serif' },
+          { name: 'Geist Sans & Mono', role: 'Lectura fluida, fichas técnicas y navegación', family: 'sans' },
+        ],
+        palette: [
+          { name: 'Papel hueso', hex: '#EEEBE3' },
+          { name: 'Piedra suave', hex: '#E2DED3' },
+          { name: 'Verde salvia', hex: '#556354' },
+          { name: 'Carbón', hex: '#22251F' },
+        ],
+      },
+      deliverables: [
+        'Diseño visual a medida alineado a la identidad del estudio',
+        'Desarrollo responsive rápido para desktop, tablet y celular',
+        'Catálogo de proyectos u obras preparado para escalar',
+        'SEO técnico base y metadatos listos para compartir',
+        'Canal de contacto directo integrado a WhatsApp o correo',
+      ],
+    },
   },
   {
     id: 'saldo',
@@ -75,7 +173,51 @@ export const projects: Project[] = [
       'Gráficos simples, sin decoración',
       'Estados claros para ingresos, gastos y excesos',
     ],
-    interest: 'Web a medida',
+    interest: 'Sitio Web de Marca',
+    caseStudy: {
+      sector: 'Fintech & Software de Gestión',
+      headline: 'Transformar métricas complejas en una interfaz que cualquier usuario entiende en tres segundos.',
+      challenge:
+        'Las herramientas financieras y paneles internos suelen abrumar con tablas densas y gráficos decorativos: el usuario tarda en detectar desvíos, comete errores operativos o abandona la plataforma.',
+      solution:
+        'Un dashboard de alto contraste con jerarquía progresiva: indicadores críticos arriba, evolución mensual limpia en el centro y movimientos accionables con estados semánticos claros.',
+      decisions: [
+        {
+          title: 'Lectura ejecutiva inmediata',
+          description:
+            'Los tres números que definen la salud del mes ocupan el nivel superior con tipografía tabular alineada.',
+        },
+        {
+          title: 'Señales visuales sin ruido',
+          description:
+            'Un único acento esmeralda marca liquidez y cumplimiento, reservando alertas solo para desvíos reales.',
+        },
+        {
+          title: ' Densidad cómoda en mobile',
+          description:
+            'Reorganización inteligente de tarjetas y movimientos para consultar métricas clave desde el teléfono sin hacer zoom.',
+        },
+      ],
+      visualSystem: {
+        typography: [
+          { name: 'Geist Sans', role: 'Jerarquía de interfaz y lectura rápida', family: 'sans' },
+          { name: 'Geist Mono', role: 'Importes tabulares, variaciones y fechas', family: 'mono' },
+        ],
+        palette: [
+          { name: 'Pizarra nocturna', hex: '#0B1411' },
+          { name: 'Superficie', hex: '#111D19' },
+          { name: 'Esmeralda', hex: '#7FE3B1' },
+          { name: 'Bruma clara', hex: '#E7F0EA' },
+        ],
+      },
+      deliverables: [
+        'Diseño de interfaz (UI/UX) para paneles o aplicaciones web',
+        'Componentes modulares de métricas, tablas y estados vacíos',
+        'Adaptación completa a pantallas móviles y escritorio',
+        'Integración con APIs, bases de datos o flujos existentes',
+        'Arquitectura frontend moderna en Next.js + TypeScript',
+      ],
+    },
   },
   {
     id: 'norte',
@@ -92,7 +234,51 @@ export const projects: Project[] = [
       'Catálogo liviano y fácil de recorrer',
       'Compra en pocos pasos',
     ],
-    interest: 'Web a medida',
+    interest: 'Sitio Web de Marca',
+    caseStudy: {
+      sector: 'E-commerce & Marcas de Diseño',
+      headline: 'Elevar el valor percibido del producto físico y acortar el camino hasta la compra.',
+      challenge:
+        'Las plantillas genéricas de e-commerce llenan la pantalla de banners, popups y pasos innecesarios que diluyen la identidad de marca y enfrían la intención de compra, sobre todo en celular.',
+      solution:
+        'Una vitrina digital cálida donde el producto, su textura y su precio aparecen desde el primer pliegue, con fichas claras y acción de compra directa sin distracciones.',
+      decisions: [
+        {
+          title: 'El producto vende en portada',
+          description:
+            'Fotografía táctil a gran formato junto a disponibilidad y precio real para reducir clics hasta el catálogo.',
+        },
+        {
+          title: 'Grilla comercial respirada',
+          description:
+            'Tarjetas de colección con nombre, materialidad y valor visibles de un vistazo para comparar sin abrir diez pestañas.',
+        },
+        {
+          title: 'Pensada para pulgar móvil',
+          description:
+            'Navegación simplificada y botones de compra cómodos para captar tráfico directo desde anuncios e Instagram.',
+        },
+      ],
+      visualSystem: {
+        typography: [
+          { name: 'Geist Sans', role: 'Titulares de marca, catálogo y precios claros', family: 'sans' },
+          { name: 'Geist Mono', role: 'Series, stock y detalles de colección', family: 'mono' },
+        ],
+        palette: [
+          { name: 'Arena cálida', hex: '#EADFCD' },
+          { name: 'Lino claro', hex: '#F5EEE2' },
+          { name: 'Terracota', hex: '#96472A' },
+          { name: 'Tierra oscura', hex: '#2A2019' },
+        ],
+      },
+      deliverables: [
+        'Diseño de tienda o catálogo digital con identidad propia',
+        'Fichas de producto optimizadas para conversión mobile',
+        'Integración de carrito, medios de pago o pedidos por WhatsApp',
+        'Optimización de imágenes para carga veloz en redes móviles',
+        'Estructura lista para campañas y posicionamiento orgánico',
+      ],
+    },
   },
   {
     id: 'orbita',
@@ -109,7 +295,51 @@ export const projects: Project[] = [
       'Movimiento sutil que acompaña al mensaje',
       'Una sola página con un llamado claro',
     ],
-    interest: 'Landing page',
+    interest: 'Landing de Conversión',
+    caseStudy: {
+      sector: 'Servicios Profesionales & Lanzamientos',
+      headline: 'Diferenciarse en segundos con una página única enfocada en generar conversaciones reales.',
+      challenge:
+        'Cuando un servicio o lanzamiento compite con decenas de propuestas parecidas, una página genérica pasa desapercibida y no logra explicar qué hace único al equipo detrás.',
+      solution:
+        'Una landing page memorable con sistema visual propio, mensaje directo al grano y un único objetivo de conversión que convierte curiosidad en contacto inmediato.',
+      decisions: [
+        {
+          title: 'Diferenciación visual instantánea',
+          description:
+            'Sistema gráfico en movimiento suave que captura la atención sin penalizar la velocidad de carga ni la lectura.',
+        },
+        {
+          title: 'Argumento en una sola página',
+          description:
+            'Secuencia corta —propuesta, capacidades y cierre— pensada para visitantes con poco tiempo.',
+        },
+        {
+          title: 'Un único foco de acción',
+          description:
+            'Sin menús laberínticos ni fugas: toda la jerarquía empuja hacia iniciar una conversación comercial.',
+        },
+      ],
+      visualSystem: {
+        typography: [
+          { name: 'Instrument Serif', role: ' Contraste expresivo en palabras clave', family: 'serif' },
+          { name: 'Geist Sans', role: 'Titulares modernos y bloques de servicio', family: 'sans' },
+        ],
+        palette: [
+          { name: 'Ciruela profundo', hex: '#190E1B' },
+          { name: 'Violeta humo', hex: '#25152B' },
+          { name: 'Rosa orbital', hex: '#F59AC1' },
+          { name: 'Marfil rosado', hex: '#F4E9EF' },
+        ],
+      },
+      deliverables: [
+        'Landing page completa de alto impacto visual y carga rápida',
+        'Redacción y ordenamiento estratégico de secciones para venta',
+        'Microinteracciones fluidas adaptadas a mobile y desktop',
+        'Conexión directa a WhatsApp, agenda de reuniones o formulario',
+        'Configuración lista para recibir tráfico de campañas o redes',
+      ],
+    },
   },
 ]
 
@@ -235,75 +465,64 @@ export const processSteps = [
   },
 ]
 
-export type Plan = { name: string; text: string; from: number; features: string[] }
-export type PricingGroup = {
-  id: 'webs' | 'automatizaciones'
-  tab: string
-  eyebrow: string
-  title: string
-  billing: string
-  plans: Plan[]
+export type Plan = {
+  id: 'landing' | 'web-marca' | 'automatizacion'
+  category: 'web' | 'automation'
+  name: string
+  text: string
+  /** Reference price range in ARS, kept on a single line in desktop cards. */
+  priceRange: string
+  currency: 'ARS'
+  features: string[]
+  featured?: boolean
 }
 
-/** Provisional starting prices in USD. Edit here; the UI and contact form follow. */
-export const pricing: PricingGroup[] = [
+/** Reference service tiers in ARS. Edit here; Pricing, Contact and Project modals follow. */
+export const pricing: Plan[] = [
   {
-    id: 'webs',
-    tab: 'Webs',
-    eyebrow: 'Desarrollo digital',
-    title: 'Diseño y desarrollo web',
-    billing: 'Pago único · USD',
-    plans: [
-      {
-        name: 'Landing page',
-        text: 'Una primera presencia digital que comunique y genere consultas.',
-        from: 150,
-        features: ['Una página responsive', 'Diseño personalizado', 'Formulario de contacto'],
-      },
-      {
-        name: 'Web profesional',
-        text: 'Una web completa para presentar tu negocio y sus servicios.',
-        from: 350,
-        features: ['Hasta 5 páginas', 'Diseño responsive y SEO básico', 'Formularios e integraciones simples'],
-      },
-      {
-        name: 'Web a medida',
-        text: 'Un producto digital con funciones específicas para tu negocio.',
-        from: 650,
-        features: ['Diseño y desarrollo a medida', 'Integraciones y funcionalidades', 'Alcance definido en conjunto'],
-      },
+    id: 'landing',
+    category: 'web',
+    name: 'Landing de Conversión',
+    text: 'Para negocios y profesionales que necesitan captar consultas rápido (pauta, lanzamientos o servicios).',
+    priceRange: '$250k – $400k',
+    currency: 'ARS',
+    features: [
+      'Página única a medida orientada a conversión',
+      'Integración directa con WhatsApp y formulario',
+      'Velocidad, diseño responsive y SEO base',
+      'Entrega ágil en 7 a 10 días',
     ],
   },
   {
-    id: 'automatizaciones',
-    tab: 'Automatizaciones',
-    eyebrow: 'Sistemas inteligentes',
-    title: 'Automatizaciones e IA',
-    billing: 'Implementación · USD',
-    plans: [
-      {
-        name: 'Flujo puntual',
-        text: 'Automatizá una tarea repetitiva de principio a fin.',
-        from: 100,
-        features: ['Un flujo de trabajo', 'Hasta 2 herramientas', 'Prueba y documentación básica'],
-      },
-      {
-        name: 'Sistema integrado',
-        text: 'Conectá tus herramientas y automatizá un proceso completo.',
-        from: 250,
-        features: ['Varios pasos y condiciones', 'Integración con herramientas existentes', 'Validación y manejo de errores'],
-      },
-      {
-        name: 'Solución avanzada',
-        text: 'Un sistema personalizado con IA y múltiples procesos.',
-        from: 500,
-        features: ['Flujos e IA según necesidad', 'Integraciones personalizadas', 'Pruebas y entrega documentada'],
-      },
+    id: 'web-marca',
+    category: 'web',
+    name: 'Sitio Web de Marca',
+    text: 'Para empresas y estudios que buscan presencia sólida y diferenciarse de su competencia.',
+    priceRange: '$500k – $700k',
+    currency: 'ARS',
+    features: [
+      'Múltiples secciones con diseño a medida de nivel estudio',
+      'Arquitectura de contenido, performance y SEO técnico',
+      'Formulario inteligente conectado a mail, Sheets o CRM',
+      'Optimización completa para mobile y desktop',
+    ],
+    featured: true,
+  },
+  {
+    id: 'automatizacion',
+    category: 'automation',
+    name: 'Automatización con IA',
+    text: 'Para equipos que pierden horas en tareas repetitivas o respondiendo siempre las mismas consultas.',
+    priceRange: '$250k – $400k',
+    currency: 'ARS',
+    features: [
+      'Implementación de un flujo clave a medida (WhatsApp, leads, agenda o backoffice)',
+      'Conexión con tus herramientas actuales (CRM, Sheets, mail, calendario)',
+      'Integración de IA para clasificar, responder o procesar datos',
+      'Pruebas, puesta en marcha y documentación de uso',
     ],
   },
 ]
-
-export const maintenance = { web: 25, automation: 40 }
 
 export const faqs = [
   {
@@ -333,7 +552,8 @@ export const faqs = [
 ]
 
 export const interestOptions = [
-  ...pricing.flatMap((g) => g.plans.map((p) => p.name)),
+  ...pricing.map((p) => p.name),
+  'Sistema a medida (Web + IA)',
   ...automations.map((a) => `Automatización: ${a.name}`),
   'Otra consulta',
 ]
